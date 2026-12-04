@@ -79,7 +79,7 @@ class AssessmentRules(unittest.TestCase):
         r = assess(evidence("configuration", {"schema":1,"protocol":"TLS1.3","vendor":"OpenSSL"}))
         self.assertEqual(r["schema"], "cipher-rose.report/1")
         self.assertEqual(r["evaluation_date"], DAY.isoformat())
-        self.assertEqual(r["catalog"]["sha256"], sha256((ROOT/"knowledge"/"standards-v1.json").read_bytes()).hexdigest())
+        self.assertEqual(r["catalog"]["sha256"], sha256((ROOT/"knowledge"/"standards-v2.json").read_bytes()).hexdigest())
         self.assertEqual(r["catalog"]["version"], SNAPSHOT["version"])
         self.assertEqual(r["catalog"]["verified_on"], SNAPSHOT["verified_on"])
         declared = {s["id"]:s["url"] for s in SNAPSHOT["sources"]}

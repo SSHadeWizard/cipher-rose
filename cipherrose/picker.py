@@ -19,7 +19,9 @@ def classify_input(path):
         return "certificate"
     if name.endswith(".cryptoconfig.json"):
         return "configuration"
-    raise ValueError("Choose package.json, *.certmeta.json or *.cryptoconfig.json only.")
+    if Path(name).suffix.lower() in (".cnf", ".conf"):
+        return "tls-config"
+    raise ValueError("Choose package.json, *.certmeta.json, *.cryptoconfig.json or a prepared TLS .cnf/.conf.")
 
 
 def assessment_args(paths, output_parent, *, token=None):
@@ -189,7 +191,7 @@ def build_ui(root, *, showcase=False):
     demo_btn.grid(sticky="w",pady=(0,dp(10)))
     ttk.Separator(page).grid(sticky="ew",pady=(0,dp(8)))
     label("1. Choose evidence files", "Section.Rose.TLabel")
-    label("Use package.json, *.certmeta.json or *.cryptoconfig.json here. For a website or source code, use the controls above.", "Quiet.Rose.TLabel", 4)
+    label("Use a package.json, certificate or crypto JSON export, or prepared TLS .cnf/.conf. For websites or code, use the controls above.", "Quiet.Rose.TLabel", 4)
     box = ttk.Frame(page,style="Rose.TFrame")
     box.grid(sticky="ew")
     box.columnconfigure(0,weight=1)
@@ -218,7 +220,7 @@ def build_ui(root, *, showcase=False):
     def add():
         nonlocal last
         picks = filedialog.askopenfilenames(parent=root, title="Choose prepared local inputs",
-                     filetypes=[("Supported evidence", ("package.json", "*.certmeta.json", "*.cryptoconfig.json"))])
+                     filetypes=[("Supported evidence", ("package.json", "*.certmeta.json", "*.cryptoconfig.json", "*.cnf", "*.conf"))])
         if not picks:
             return
         try:
@@ -235,7 +237,7 @@ def build_ui(root, *, showcase=False):
             return
         inputs.extend(additions)
         # Match the CLI's grouping so the on-screen file map corresponds to the report.
-        inputs.sort(key=lambda p: ("manifest", "certificate", "configuration").index(classify_input(p)))
+        inputs.sort(key=lambda p: ("manifest", "certificate", "configuration", "tls-config").index(classify_input(p)))
         last = None
         view_btn.configure(state="disabled")
         refresh()

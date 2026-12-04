@@ -85,7 +85,7 @@ class QueueTests(unittest.TestCase):
         self.assertFalse(same["changes"])
 
     def test_date_only_finding_is_not_a_declaration_change(self):
-        old,_=self.runq("first",as_of="2026-12-03")
+        old,_=self.runq("first",as_of="2026-12-04")
         _,r=self.runq("after",baseline=old,as_of="2026-12-06")
         self.assertEqual(r["counts"],{"review finding changed":1})
 

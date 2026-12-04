@@ -9,6 +9,7 @@ import tokenize
 import warnings
 
 from .files import checked_path
+from .source_crypto import javascript_calls, literal_token, python_bindings, python_call
 
 
 _KINDS = {".py": "python", ".js": "javascript", ".mjs": "javascript", ".cjs": "javascript",
@@ -72,7 +73,7 @@ class _Report:
                      ]}
         self.truncated = False
 
-    def add(self, level, title, detail, line=None):
+    def add(self, level, title, detail, line=None, algorithm=None):
         findings = self.data["findings"]
         if len(findings) >= _MAX_FINDINGS:
             if not self.truncated:
@@ -82,7 +83,14 @@ class _Report:
         item = {"level": level, "title": title, "detail": detail}
         if line is not None:
             item["line"] = line
+        if algorithm is not None:
+            item["algorithm"] = algorithm
         findings.append(item)
+
+    def crypto(self, algorithm, line):
+        self.add("info", "Cryptographic algorithm call pattern",
+                 "A supported static call pattern names this algorithm, or leaves its name unresolved. "
+                 "Confirm the deployed provider, configuration and actual use.", line, algorithm)
 
 
 def _syntax_review(report, line):
@@ -123,14 +131,19 @@ def _python(text, report):
         _syntax_review(report, exc.lineno)
         return
     report.add("info", "Python syntax parsed", "Parsed with this tool's Python grammar. No code was executed or type-checked.")
-    providers = {"hashlib", "ssl", "hmac", "secrets", "cryptography", "nacl"}
+    providers = {"hashlib", "ssl", "hmac", "secrets", "cryptography", "nacl", "oqs"}
+    bindings = python_bindings(tree)
     nodes = sorted(ast.walk(tree), key=lambda node: getattr(node, "lineno", 0))
     for node in nodes:
         if isinstance(node, (ast.Import, ast.ImportFrom)):
             names = [name.name for name in node.names] if isinstance(node, ast.Import) else [node.module or ""]
             if any(n.split(".")[0] in providers for n in names) and not getattr(node, "level", 0):
                 report.add("info", "Cryptography-related import declared",
-                           "Record the provider and its deployed version separately; this import does not establish actual algorithms or runtime use.", node.lineno)
+                           "Record the provider and its deployed version separately; this import does not establish actual algorithms or runtime use.", node.lineno, "unknown")
+        if isinstance(node, ast.Call):
+            algorithm = python_call(node, bindings)
+            if algorithm is not None:
+                report.crypto(algorithm, node.lineno)
         if isinstance(node, ast.ExceptHandler) and (
                 node.type is None or isinstance(node.type, ast.Name) and node.type.id in {"Exception", "BaseException"}):
             report.add("review", "Broad exception handler",
@@ -245,7 +258,7 @@ def _js_tokens(text, kind):
             if pos >= len(text):
                 return tokens, where
             pos += 1
-            val = "#literal"
+            val = literal_token(text[start+1:pos-1])
         elif ch == "<" and kind in {"tsx", "typescript"} and tokens and tokens[-1][0] in {"useRef", "useState"}:
             prefix = [word for word, _ in tokens[-4:-1]]
             if prefix[-1:] != ["="] and prefix != ["=", "React", "."]:
@@ -278,13 +291,16 @@ def _javascript(text, report):
     report.data["limitations"].append(
         "JavaScript and TypeScript feedback uses lexical patterns, not a parser, bundler or type checker. A name can refer to a different object.")
     words = [w for w, _ in tokens]
+    crypto = dict(javascript_calls(words))
     for i, (w, line) in enumerate(tokens):
+        if i in crypto:
+            report.crypto(crypto[i], line)
         if words[i:i+4] == ["console", ".", "log", "("]:
             report.add("review", "Console logging call pattern",
                        "Check that this diagnostic belongs in release builds and that it never writes customer content or credentials.", line)
-        if words[i:i+3] == ["crypto", ".", "subtle"]:
+        if words[i:i+3] == ["crypto", ".", "subtle"] and i not in crypto:
             report.add("info", "Web Crypto interface reference",
-                       "Check what provider and algorithms the target browser or mobile runtime actually supports. A reference does not prove runtime use.", line)
+                       "Check what provider and algorithms the target browser or mobile runtime actually supports. A reference does not prove runtime use.", line, "unknown")
         if w == "catch" and (words[i+1:i+3] == ["{", "}"] or
                 (words[i+1:i+2] == ["("] and words[i+3:i+6] == [")", "{", "}"])):
             report.add("review", "Empty catch block pattern",

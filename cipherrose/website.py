@@ -7,7 +7,11 @@ import ssl
 import threading
 from datetime import datetime, timezone
 from html.parser import HTMLParser
+from typing import NamedTuple
 from urllib.parse import urlsplit
+
+from .files import catalog
+from .pqc import classify, normalize_group
 
 LIMIT = 1024 * 1024
 _LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\Z", re.ASCII)
@@ -51,6 +55,31 @@ def public_address(host):
     return min(answers, key=lambda row: row[0] != socket.AF_INET)
 
 
+class _Page(NamedTuple):
+    status: int
+    tls: str
+    expiry: float
+    body: bytes | None
+    group: str | None = None
+
+
+def _read_group(secured):
+    """Read the negotiated group from this socket only, never start a second handshake.
+
+    SSLSocket.group is optional (Python 3.15+, OpenSSL 3.2+). Version, cipher
+    suite, certificate, advertised groups and HTTP headers are not substitutes.
+    """
+    getter = getattr(secured, "group", None)
+    if callable(getter):
+        try:
+            value = getter()
+        except (NotImplementedError, OSError, ValueError):
+            return None
+        if isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,64}", value):
+            return value
+    return None
+
+
 def _fetch(host, path):
     family, address = public_address(host)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
@@ -70,6 +99,7 @@ def _fetch(host, path):
             try:
                 tls = secured.version()
                 expiry = ssl.cert_time_to_seconds(secured.getpeercert()["notAfter"])
+                group = _read_group(secured)
                 secured.sendall((f"GET {path} HTTP/1.1\r\nHost: {host}\r\n"
                                  "User-Agent: CipherRose/0.2 (single-page review)\r\n"
                                  "Accept: text/html\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n").encode("ascii"))
@@ -80,7 +110,7 @@ def _fetch(host, path):
                     body = resp.read(LIMIT + 1) if scan else None
                     if scan and resp.length is not None and resp.length > 0 and len(body) <= LIMIT:
                         raise ValueError("The server closed the response early. No full-page result was saved.")
-                    return resp.status, tls, expiry, body
+                    return _Page(resp.status, tls, expiry, body, group)
             finally:
                 timer.cancel()
 
@@ -128,19 +158,46 @@ def finding(level, title, detail):
     return {"level": level, "title": title, "detail": detail}
 
 
+def _group_finding(page, kb):
+    alg = normalize_group(page.group) if page.group else "unknown"
+    label = classify(alg, kb)
+    # The currently recognized hybrid groups are TLS 1.3 profiles. Discard
+    # inconsistent metadata rather than attributing a hybrid to TLS 1.2.
+    if label == "HYBRID" and page.tls != "TLSv1.3":
+        alg, label = "unknown", "UNKNOWN"
+    known = label in {"HYBRID", "PQC", "QUANTUM-VULNERABLE"}
+    group = page.group if known else None
+    if known:
+        detail = {"HYBRID": "This connection used hybrid post-quantum key exchange.",
+                  "PQC": "This connection used a recognized standalone post-quantum group, not a hybrid.",
+                  "QUANTUM-VULNERABLE": "This connection used a classical group, not a hybrid."}[label]
+        title = f"Negotiated key exchange: {group}"
+    else:
+        title = "Negotiated key exchange: unknown"
+        detail = ("The negotiated group is not recognized by this catalog."
+                  if page.group else "This TLS runtime did not expose a negotiated group.")
+    return {**finding("info", title, detail + " One HTTPS handshake is not proof of migration readiness."),
+            "algorithm": alg, "pqc_status": label, "negotiated_group": group,
+            "hybrid_pqc": (label == "HYBRID") if known else None}
+
+
 def analyze_website(value):
     host, path, fragment = target(value)
+    kb, _ = catalog()
     try:
-        status, tls, expiry, body = _fetch(host, path)
+        # A four-field legacy capture contains no negotiated group.
+        page = _Page(*_fetch(host, path))
     except ssl.SSLCertVerificationError:
         raise ValueError("HTTPS certificate verification failed. Check hostname, date and certificate chain; verification was not bypassed.") from None
     except (OSError, http.client.HTTPException):
         raise ValueError("The HTTPS request did not finish. Check connectivity; no downgrade or retry was made.") from None
+    status, tls, expiry, body = page[:4]
     expires = datetime.fromtimestamp(expiry, timezone.utc)
     days = (expires - datetime.now(timezone.utc)).days
     results = [finding("review" if days < 30 else "good", f"Verified HTTPS connection · {tls}",
                        f"Certificate expires {expires.date().isoformat()} UTC. " +
-                       ("Confirm renewal is scheduled." if days < 30 else "This is one connection, not proof of every server configuration."))]
+                       ("Confirm renewal is scheduled." if days < 30 else "This is one connection, not proof of every server configuration.")),
+               _group_finding(page, kb)]
     limits = ["One public response only. No links followed, scripts run, forms submitted or accounts used.",
               "This does not test application source, checkout, assistive technology behavior, PQC readiness or compliance."]
     if status != 200:

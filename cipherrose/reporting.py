@@ -2,11 +2,13 @@
 from html import escape
 import json
 from .brand import REPORT_CSS
+from .pqc_summary import summary_text, summary_html
 
 
 def plain(r):
     score = r["readiness"]
     lines = ["PROJECT CIPHER ROSE | Max Marin Works R&D", "The cipher changes. The meaning remains.",
+             *summary_text(r["post_quantum_summary"]), "",
              f"Evaluation: {r['evaluation_date']}    Catalog: {r['catalog']['version']}    Rules: {r['ruleset']}",
              f"Evidence checks: {score['evidence_checks_met']}/{score['evidence_checks_possible']}"
              f"    Deployment readiness: {score['deployment_status']}", score["interpretation"],
@@ -18,7 +20,8 @@ def plain(r):
         lines.append(", ".join(f"{k}: {v if v is not None else 'unknown'}" for k,v in row["evidence"].items() if k != "category"))
         lines.append("Missing: "+", ".join(k for k,v in row["checks"].items() if not v))
         for f in row["findings"]:
-            lines.extend([f"  [{f['priority']}; {f['basis']}; {f['code']}] {f['explanation']}",
+            badge = " · " + f["pqc_status"] if f["pqc_relevant"] else ""
+            lines.extend([f"  [{f['priority']}; {f['basis']}; {f['code']}{badge}] {f['explanation']}",
                           "  Next: "+f["next_action"]+"  Effort: "+f["complexity"]])
             if f["reference"]:
                 lines.append("  Source: "+r["references"][f["reference"]])
@@ -34,7 +37,7 @@ def html(r):
         ev = row["evidence"]
         data = "; ".join(f"{e(k)}: {e(v if v is not None else 'unknown')}" for k,v in ev.items() if k != "category")
         fs = "".join("<li><strong>"+e(f["priority"])+": "+e(f["code"])+"</strong> ("+e(f["basis"])+")<br>"
-                     +e(f["explanation"])+"<br>Next: "+e(f["next_action"])+"<br>Effort: "+e(f["complexity"])
+                     +(e(f["pqc_status"])+" · " if f["pqc_relevant"] else "")+e(f["explanation"])+"<br>Next: "+e(f["next_action"])+"<br>Effort: "+e(f["complexity"])
                      +("<br>Source: "+e(r["references"][f["reference"]]) if f["reference"] else "")+"</li>" for f in row["findings"])
         missing = ", ".join(e(k) for k,v in row["checks"].items() if not v)
         items.append(f"<details open><summary>{e(row['id'])} · {e(ev['category'])}</summary><p>{data}</p><p>Missing: {missing}</p><ul>{fs}</ul></details>")
@@ -48,6 +51,7 @@ def html(r):
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>Cipher Rose | Local readiness report</title><style>{REPORT_CSS}</style>
 <main><header>MAX MARIN WORKS · LOCAL R&amp;D REPORT<h1>Project Cipher Rose</h1>The cipher changes. The meaning remains.</header>
+{summary_html(r['post_quantum_summary'])}
 <h2>What can we act on?</h2><p><b>{len(r['sources'])} inputs · {len(items)} observations · {s['evidence_checks_met']}/{s['evidence_checks_possible']} evidence checks met</b></p>
 <p>Deployment readiness: <strong>not demonstrated.</strong> {e(s['interpretation'])}</p>
 <p>Inputs with no known match: {unmatched}. An empty result does not establish that cryptography is absent.</p>

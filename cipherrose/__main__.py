@@ -3,7 +3,7 @@ from datetime import date
 from pathlib import Path
 import sys
 from . import __version__
-from .files import checked_path, read_input, catalog, ROOT
+from .files import checked_path, read_input, catalog, report_basename, ROOT
 from .importers import parse_document
 from .assess import evaluate
 from .reporting import outputs
@@ -26,15 +26,20 @@ def main(argv=None):
         cmd.add_argument("--out", required=True, help="New private local folder; parent must already exist")
         cmd.add_argument("--as-of", help="ISO evaluation date; defaults to catalog verification date")
         if name == "assess":
-            for kind in ("manifest","certificate","configuration"):
+            for kind in ("manifest","certificate","configuration","tls-config"):
                 cmd.add_argument("--"+kind, action="append", default=[], metavar="FILE")
+            cmd.add_argument("--catalog", choices=(1, 2), default=2, type=int,
+                             help="Dated reference snapshot (default: 2; 1: legacy references)")
+            cmd.add_argument("--include-filenames", action="store_true",
+                             help="Put simple input basenames (never full paths) in this local report")
     args = parser.parse_args(argv)
     if args.command == "demo":
         folder = ROOT/"fixtures"/"synthetic"
         inputs = [("manifest",folder/"package.json"),("certificate",folder/"legacy.certmeta.json"),
                   ("certificate",folder/"mixed.certmeta.json"),("configuration",folder/"edge.cryptoconfig.json")]
     else:
-        inputs = [(k,p) for k in ("manifest","certificate","configuration") for p in getattr(args,k)]
+        inputs = [(k,p) for k in ("manifest","certificate","configuration","tls-config")
+                  for p in getattr(args,k.replace("-","_"))]
     if not 1 <= len(inputs) <= 32:
         print("Supply 1 to 32 explicitly authorized files.",file=sys.stderr)
         return 2
@@ -43,7 +48,7 @@ def main(argv=None):
         dest = checked_path(args.out)
         if dest.exists() or not dest.parent.is_dir():
             raise ValueError
-        kb, digest = catalog()
+        kb, digest = catalog(getattr(args, "catalog", 2))
         ds = args.as_of if args.as_of is not None else kb["verified_on"]
         when = date.fromisoformat(ds)
         if when.isoformat() != ds or ds < kb["verified_on"]:
@@ -63,7 +68,9 @@ def main(argv=None):
         except (ValueError,OSError):
             print(f"Input {n} ({kind}) rejected: use a unique, bounded, approved local metadata file.",file=sys.stderr)
             return 2
-    report = evaluate(src,kb,digest,when)
+    labels = ([report_basename(p, f"input-{n:02d}") for n, (_, p) in enumerate(inputs, 1)]
+              if args.command == "demo" or args.include_filenames else None)
+    report = evaluate(src,kb,digest,when, display_names=labels)
     payloads = outputs(report)
     try:
         dest.mkdir(mode=0o700)

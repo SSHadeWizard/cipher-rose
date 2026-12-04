@@ -3,11 +3,18 @@ import ctypes
 import json
 import hashlib
 import os
+import re
 import stat
 from pathlib import Path
 from .importers import MAX_DOCUMENT_BYTES
 
 ROOT = Path(__file__).resolve().parent.parent
+
+
+def report_basename(value, fallback):
+    """Opt-in local report labels: never paths, control characters or markup."""
+    name = Path(value).name
+    return name if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 ._-]{0,95}", name) else fallback
 
 
 def checked_path(value):
@@ -37,7 +44,8 @@ def read_input(kind, value):
     p = checked_path(value)
     if not ((kind == "manifest" and p.name == "package.json")
             or (kind == "certificate" and p.name.endswith(".certmeta.json"))
-            or (kind == "configuration" and p.name.endswith(".cryptoconfig.json"))):
+            or (kind == "configuration" and p.name.endswith(".cryptoconfig.json"))
+            or (kind == "tls-config" and p.suffix.lower() in (".cnf", ".conf"))):
         raise ValueError("Input name does not match its allowed format.")
     before = p.lstat()
     if not stat.S_ISREG(before.st_mode) or before.st_size > MAX_DOCUMENT_BYTES:
@@ -54,14 +62,24 @@ def read_input(kind, value):
     return data, (st.st_dev, st.st_ino)
 
 
-def catalog():
-    p = ROOT / "knowledge" / "standards-v1.json"
+def catalog(version=2):
+    if type(version) is not int or version not in (1, 2):
+        raise ValueError("Unsupported catalog edition.")
+    p = ROOT / "knowledge" / f"standards-v{version}.json"
     raw = p.read_bytes()
     data = json.loads(raw)
     src = [x["id"] for x in data["sources"]]
     alg = [x["id"] for x in data["algorithms"]]
-    if (data["schema"] != 1 or not src or len(set(src)) != len(src)
+    if (data["schema"] != version or not src or len(set(src)) != len(src)
             or len(set(alg)) != len(alg) or "rfc10024" not in src
             or any(a["source"] not in src for a in data["algorithms"])):
         raise ValueError("Bundled catalog invalid.")
+    if version == 2:
+        from .pqc_summary import LABELS
+        table = data.get("pqc_classification", {})
+        if set(table) != set(LABELS) or not all(isinstance(ids, list) and ids for ids in table.values()):
+            raise ValueError("Invalid PQC classification table.")
+        ids = [key for group in table.values() for key in group]
+        if not all(isinstance(i, str) for i in ids) or len(set(ids)) != len(ids) or "unknown" not in table["UNKNOWN"]:
+            raise ValueError("Ambiguous PQC classification table.")
     return data, hashlib.sha256(raw).hexdigest()

@@ -1,0 +1,3 @@
+# Synthetic group declaration, not an observed connection.
+[demo]
+Groups = X25519MLKEM768

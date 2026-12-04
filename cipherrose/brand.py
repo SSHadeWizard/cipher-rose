@@ -40,4 +40,11 @@ article.review{{border-color:var(--review)}}article.review b{{color:var(--review
 :focus-visible{{outline:2px solid var(--mint);outline-offset:3px}}a{{text-underline-offset:.18em}}
 @media print{{:root{{--bg:white;--panel:white;--text:#111;--muted:#333;--mint:#133f35;--edge:#666;--review:#65273e;color-scheme:light}}
 body{{max-width:none;margin:0;padding:0}}h2,h3,summary{{break-after:avoid}}}}
+#pqc-summary{{border:1px solid var(--edge);border-top:4px solid var(--mint);border-radius:.55rem;
+ background:var(--bg);padding:clamp(.8rem,3vw,1.5rem);margin:1rem 0}}
+#pqc-summary h2{{margin:.15rem 0 .7rem}}#pqc-summary h3{{margin:1.05rem 0 .2rem}}
+#pqc-summary p{{margin:.4rem 0;color:var(--muted)}}#pqc-summary ol{{padding-left:1.5rem;margin:.2rem 0}}
+.pqc-counts{{margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,7.5rem),1fr));gap:.45rem}}
+.pqc-counts div{{padding:.6rem;background:var(--panel);border-radius:.3rem}}
+.pqc-counts dt{{font-size:.73rem;font-weight:700}}.pqc-counts dd{{margin:0;font-size:1.65rem;font-weight:700}}
 """.strip()

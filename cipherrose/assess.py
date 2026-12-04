@@ -2,13 +2,15 @@
 from datetime import date
 import hashlib
 import json
+from .pqc import classify
+from .pqc_summary import summarize
 
-RULESET = "inventory-triage/1"
+RULESET = "inventory-triage/2"
 SCOPE = ("The score measures available evidence, not cryptographic strength, regulatory "
          "compliance or permission to migrate. No runtime, key material or peer was inspected.")
 
 
-def evaluate(sources, kb, digest, as_of):
+def evaluate(sources, kb, digest, as_of, *, display_names=None):
     if type(as_of) is not date:
         raise ValueError("An evaluation date is required.")
     algs = {a["id"]: a for a in kb["algorithms"]}
@@ -19,18 +21,41 @@ def evaluate(sources, kb, digest, as_of):
         canonical = json.dumps([kind, records], separators=(",", ":"), sort_keys=True).encode("utf-8")
         inputs.append({"id": origin, "type": kind, "observations": len(records),
                        "projection_sha256": hashlib.sha256(canonical).hexdigest()})
+        if display_names is not None:
+            inputs[-1]["display_name"] = display_names[idx-1]
         for n, record in enumerate(records, 1):
             cat = record["category"]
             findings = []
-            def note(code, basis, priority, message, action, complexity, reference=None):
+            def note(code, basis, priority, message, action, complexity, reference=None, algorithm=None):
                 findings.append(dict(code=code, basis=basis, priority=priority, explanation=message,
-                                     next_action=action, complexity=complexity, reference=reference))
+                                     next_action=action, complexity=complexity, reference=reference,
+                                     pqc_status=classify(algorithm, kb), pqc_relevant=algorithm is not None))
+                if algorithm is not None:
+                    findings[-1]["algorithm"] = algorithm
+
+            def named_algorithm(key, identification, context):
+                alg = algs.get(identification)
+                status = classify(identification, kb)
+                actions = {
+                    "QUANTUM-VULNERABLE": "Identify the systems that depend on this algorithm and ask their owners about a migration path.",
+                    "HYBRID": "Check which peers actually negotiate this group; it says nothing about signatures.",
+                    "PQC": "Verify the implementation, parameter set, and compatibility before relying on it.",
+                    "SYMMETRIC/HASH": "Inventory note only; a cipher or hash is not a replacement for a public-key algorithm.",
+                    "UNKNOWN": "Ask the owner which algorithm is used. An unknown name is not evidence of safety."}
+                advice = actions[status]
+                if identification in kb.get("pqc_notes", {}):
+                    advice += " " + kb["pqc_notes"][identification]
+                note(key, "confirmed-in-export" if alg else "unknown",
+                     "plan" if status == "QUANTUM-VULNERABLE" else "investigate" if status == "UNKNOWN" else "verify",
+                     f"{context}: {alg['label'] if alg else 'no catalog match'}. This is declared evidence only.",
+                     advice, "Confirm context with the owner.", alg["source"] if alg else None,
+                     algorithm=identification)
             if cat == "library":
                 fields = {"known library": True, "exact declared version": record["version"] != "unknown"}
                 note("DEP-DECL", "confirmed-in-export", "investigate",
                      "A manifest declares this package. Installation, enabled primitives and runtime use are unknown.",
                      "Ask the build owner for a sanitized resolved dependency and provider record.",
-                     "Low for a declaration; migration effort unknown.")
+                     "Low for a declaration; migration effort unknown.", algorithm="unknown")
             elif cat == "certificate":
                 fields = {"subject key family": record["algorithm"] != "unknown",
                           "issuer signature family": record["signature_algorithm"] != "unknown",
@@ -56,6 +81,9 @@ def evaluate(sources, kb, digest, as_of):
                              f"No assessment rule for this catalog status in the {label} role.",
                              "Review the catalog entry and operation with the owner. No automatic substitution.",
                              "Unknown until policy review.", alg["source"])
+                    findings[-1].update(algorithm=record[key], pqc_status=classify(record[key], kb), pqc_relevant=True)
+                if record.get("signature_hash", "unknown") != "unknown":
+                    named_algorithm("CERT-SIGNATURE-HASH", record["signature_hash"], "Issuer signature digest")
                 if record["not_after"]:
                     end = date.fromisoformat(record["not_after"])
                     if end < as_of:
@@ -76,7 +104,11 @@ def evaluate(sources, kb, digest, as_of):
                 note("CFG-DECL", "confirmed-in-export", "investigate",
                      "Configuration metadata describes intended settings, not a negotiated connection.",
                      "Verify provider build, peer support, negotiated group and authentication separately using approved lab evidence.",
-                     "Requires a compatible peer or vendor evidence.", "rfc10024" if record["protocol"] == "TLS1.3" else None)
+                     "Requires a compatible peer or vendor evidence.", "rfc10024" if record["protocol"] == "TLS1.3" else None,
+                     algorithm=None if record.get("groups") or record.get("algorithms") else "unknown")
+                for key, title in (("groups", "Declared key-exchange group"), ("algorithms", "Declared algorithm")):
+                    for ident in record.get(key, ()):
+                        named_algorithm(f"CFG-{key.upper()}-{ident}", ident, title)
             else:
                 raise ValueError("Unsupported evidence type.")
             fields["independent runtime or peer evidence"] = False
@@ -85,7 +117,12 @@ def evaluate(sources, kb, digest, as_of):
             possible += len(fields)
             rows.append(dict(id=f"{origin}/{n:02d}", source=origin, evidence=record, checks=fields,
                              observed=count, possible=len(fields), findings=findings))
+    by_input = {item["id"]: [] for item in inputs}
+    for row in rows:
+        by_input[row["source"]].extend(row["findings"])
+    summary = summarize((s["id"], s.get("display_name", s["id"]), by_input[s["id"]], True) for s in inputs)
     return {"schema": "cipher-rose.report/1", "ruleset": RULESET, "evaluation_date": as_of.isoformat(),
+            "post_quantum_summary": summary,
             "catalog": {"version": kb["version"], "verified_on": kb["verified_on"], "sha256": digest},
             "sources": inputs, "observations": rows,
             "readiness": {"evidence_checks_met": earned, "evidence_checks_possible": possible,
