@@ -1,8 +1,30 @@
-# Project Cipher Rose
+# Cipher Rose: find RSA and elliptic-curve crypto in your code before the post-quantum switch
 
 **Max Marin Works · The cipher changes. The meaning remains.**
 
-Cipher Rose 0.2.4 is a local review tool for small teams. Give it a public page you’re authorized to review, selected Python/JavaScript/TypeScript files, or prepared cryptographic metadata. It reports what it observed, what it could not establish, and a practical next step. It does **not** execute submitted code, patch websites, certify security, or prove a deployment is post-quantum ready.
+Cipher Rose is free, open-source software for small teams. Choose Python, JavaScript or TypeScript files, manifests, or prepared settings; your code stays on your computer. Start with the report’s shortlist, then check whether that code or setting is actually in use. You can also review a public HTTPS page you own or have permission to check.
+
+## Why now?
+
+[NIST’s post-quantum standards](https://csrc.nist.gov/Projects/Post-Quantum-Cryptography) cover ways to establish shared secrets (ML-KEM, FIPS 203) and sign information (ML-DSA, FIPS 204; SLH-DSA, FIPS 205). In December 2026, [technology companies backed the move to these standards](https://www.anthropic.com/news/joint-statement-post-quantum-cryptography). [CISA’s migration guide (PDF)](https://www.cisa.gov/sites/default/files/2023-08/Quantum-Readiness%20-%20Migration%20to%20Post-Quantum%20Cryptography_508c.pdf) recommends taking inventory first: find what you rely on before deciding what to change.
+
+## What it flags
+
+For example, `X25519` and `X25519MLKEM768` look similar in a settings file but mean different things: the first is classical key exchange; the second combines it with a post-quantum method. Cipher Rose distinguishes the full names instead of treating both as `X25519`.
+
+| Report label | How to read it |
+| --- | --- |
+| **QUANTUM-VULNERABLE** | RSA, ECDSA, ECDH, EdDSA (including Ed25519), X25519, classic Diffie–Hellman (DH), or DSA. Check where the system relies on it; this is not a finding that it was compromised. |
+| **PQC** | A recognized name for ML-KEM, ML-DSA, or SLH-DSA. Finding the name does not verify the implementation. |
+| **HYBRID** | A recognized group such as X25519MLKEM768 combines classical and post-quantum key exchange. This says nothing about how the connection was signed. |
+| **SYMMETRIC/HASH** | AES, SHA-2, or SHA-3. These serve a different purpose; for AES-128 the report suggests considering AES-256, not treating the cipher as broken. |
+| **UNKNOWN** | There wasn’t enough evidence to identify the algorithm. A library listed in a manifest is not proof that a particular algorithm runs. |
+
+![Sample findings: 3 quantum-vulnerable, 3 PQC, 1 hybrid, 3 symmetric/hash and 2 unknown. Of the fictional files, legacy.certmeta.json has the most classical findings.](docs/post-quantum-summary.png)
+
+[Open the narrow-screen version of this sample](docs/post-quantum-summary-mobile.png).
+
+The labels describe selected evidence, not the whole business. The tool doesn’t prove a deployment is post-quantum ready. One HTTPS handshake alone does not show migration readiness.
 
 ## Try it without giving it any of your data
 
@@ -12,7 +34,9 @@ From the directory containing this README, using Python 3.11 or newer:
 python -B -m cipherrose demo --out my-demo
 ```
 
-Open `my-demo/index.html`. That is a private, local report based on four fictional inputs. The folder must be new. `report.txt` and `report.json` are included alongside HTML. A complete run writes `COMPLETE` last. Or open the pre-generated [synthetic example](example-report/index.html) after downloading the source. No server, login, paid service, or external AI API is needed. On systems where the Python command is `python3`, use that instead.
+Open `my-demo/index.html` in a browser. The summary is at the top; below it you can see the evidence behind each result. The demo uses only fictional inputs and needs a new output folder. `report.txt` and `report.json` are included alongside HTML. A complete run writes `COMPLETE` last. Or open the pre-generated [synthetic example](example-report/index.html) after downloading the source. No server, login, paid service, or external AI API is needed. On systems where the Python command is `python3`, use that instead.
+
+For a review pipeline, see the [JSON report fields and compatibility notes](docs/report-schema.md).
 
 ## Open the desktop app
 
@@ -36,8 +60,8 @@ Only the explicitly selected **website** mode requests a remote page. Use a publ
 ## What you can and cannot conclude
 
 - The inventory reads selected fields in `package.json`, `*.certmeta.json`, and `*.cryptoconfig.json`. The bundled `fixtures/synthetic/` directory demonstrates each schema.
-- The catalog in `knowledge/standards-v1.json` is a dated reference snapshot with source URLs, not a live standards or vulnerability feed. The CLI defaults to its verification date for reproducible assessments; use `--as-of YYYY-MM-DD` to evaluate time-sensitive metadata against a later date.
-- The evidence-completeness percentage does not measure safety. A dependency declaration does not prove what actually runs. An HTTPS handshake does not prove migration readiness, and an empty findings list is not a security pass.
+- The bundled [standards catalog](knowledge/standards-v2.json) is a dated reference snapshot with source URLs, not a live feed. The [original catalog](knowledge/standards-v1.json) remains available. The CLI defaults to its catalog verification date for reproducible assessments; use `--as-of YYYY-MM-DD` to evaluate time-sensitive metadata against a later date.
+- The evidence-completeness percentage does not measure safety. A dependency declaration does not prove what actually runs. Website mode can identify hybrid key exchange only when the TLS runtime exposes a recognized negotiated group for that connection. A TLS version alone is not enough, and an empty findings list is not a security pass.
 - Reviewing code with fixed checks is not a general security audit or an automatic repair service. Neither the CLI nor the GUI deploys changes or monitors production infrastructure.
 
 ## Contents
