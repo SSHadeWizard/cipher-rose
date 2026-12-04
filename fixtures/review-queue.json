@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "projects": [
+    {"id":"project-01","inputs":[
+      {"id":"input-01","kind":"manifest","path":"synthetic/package.json"},
+      {"id":"input-02","kind":"certificate","path":"synthetic/mixed.certmeta.json"}
+    ]},
+    {"id":"project-02","inputs":[
+      {"id":"input-01","kind":"configuration","path":"synthetic/edge.cryptoconfig.json"}
+    ]}
+  ]
+}

@@ -1,0 +1,226 @@
+{
+  "schema": "cipher-rose.report/1",
+  "ruleset": "inventory-triage/1",
+  "evaluation_date": "2026-12-03",
+  "catalog": {
+    "version": "2026.12.03.1",
+    "verified_on": "2026-12-03",
+    "sha256": "3b05ee744d4eafa350053c0b73368de194e13c2da23f8081ec1b52eb19528b11"
+  },
+  "sources": [
+    {
+      "id": "input-01",
+      "type": "manifest",
+      "observations": 2,
+      "projection_sha256": "c934814bb72a6ca8fc1451b4820ef1b9294faaf9886d6cedbd7bea2436a392f5"
+    },
+    {
+      "id": "input-02",
+      "type": "certificate",
+      "observations": 1,
+      "projection_sha256": "3e91252d0a12289a6d7da8ff8767d2fd83c99af66fa3d5cc58a0145ca00e53d9"
+    },
+    {
+      "id": "input-03",
+      "type": "certificate",
+      "observations": 1,
+      "projection_sha256": "9db0b4edb0d6eda9d3470918a683afd62a47a65e5c3f4303362b06d859db4219"
+    },
+    {
+      "id": "input-04",
+      "type": "configuration",
+      "observations": 1,
+      "projection_sha256": "860508a7590524f6a1567fe86e716baeba67c6eef4038f6746b865b2cbe752da"
+    }
+  ],
+  "observations": [
+    {
+      "id": "input-01/01",
+      "source": "input-01",
+      "evidence": {
+        "category": "library",
+        "library": "@noble/post-quantum",
+        "version": "unknown",
+        "scope": "direct"
+      },
+      "checks": {
+        "known library": true,
+        "exact declared version": false,
+        "independent runtime or peer evidence": false
+      },
+      "observed": 1,
+      "possible": 3,
+      "findings": [
+        {
+          "code": "DEP-DECL",
+          "basis": "confirmed-in-export",
+          "priority": "investigate",
+          "explanation": "A manifest declares this package. Installation, enabled primitives and runtime use are unknown.",
+          "next_action": "Ask the build owner for a sanitized resolved dependency and provider record.",
+          "complexity": "Low for a declaration; migration effort unknown.",
+          "reference": null
+        }
+      ]
+    },
+    {
+      "id": "input-01/02",
+      "source": "input-01",
+      "evidence": {
+        "category": "library",
+        "library": "node-forge",
+        "version": "1.3.1",
+        "scope": "direct"
+      },
+      "checks": {
+        "known library": true,
+        "exact declared version": true,
+        "independent runtime or peer evidence": false
+      },
+      "observed": 2,
+      "possible": 3,
+      "findings": [
+        {
+          "code": "DEP-DECL",
+          "basis": "confirmed-in-export",
+          "priority": "investigate",
+          "explanation": "A manifest declares this package. Installation, enabled primitives and runtime use are unknown.",
+          "next_action": "Ask the build owner for a sanitized resolved dependency and provider record.",
+          "complexity": "Low for a declaration; migration effort unknown.",
+          "reference": null
+        }
+      ]
+    },
+    {
+      "id": "input-02/01",
+      "source": "input-02",
+      "evidence": {
+        "category": "certificate",
+        "algorithm": "rsa",
+        "signature_algorithm": "rsa",
+        "signature_hash": "sha256",
+        "not_after": "2026-01-01",
+        "key_bits": 2048
+      },
+      "checks": {
+        "subject key family": true,
+        "issuer signature family": true,
+        "end date": true,
+        "independent runtime or peer evidence": false
+      },
+      "observed": 3,
+      "possible": 4,
+      "findings": [
+        {
+          "code": "ALG-CLASSICAL-algorithm",
+          "basis": "inferred",
+          "priority": "plan",
+          "explanation": "The export identifies RSA for the subject public key; the catalog flags this family for transition planning.",
+          "next_action": "Identify issuers, consumers, data lifetime and vendor migration support. Verify before changing anything.",
+          "complexity": "Potentially multi-party; actual effort unknown.",
+          "reference": "ir8547"
+        },
+        {
+          "code": "ALG-CLASSICAL-signature_algorithm",
+          "basis": "inferred",
+          "priority": "plan",
+          "explanation": "The export identifies RSA for the issuer signature; the catalog flags this family for transition planning.",
+          "next_action": "Identify issuers, consumers, data lifetime and vendor migration support. Verify before changing anything.",
+          "complexity": "Potentially multi-party; actual effort unknown.",
+          "reference": "ir8547"
+        },
+        {
+          "code": "CERT-END",
+          "basis": "confirmed-in-export",
+          "priority": "review first",
+          "explanation": "The supplied end date precedes the evaluation date; deployment and trust are not established.",
+          "next_action": "Ask the certificate owner whether this is an active dependency before planning renewal.",
+          "complexity": "Low to confirm status; renewal complexity unknown.",
+          "reference": null
+        }
+      ]
+    },
+    {
+      "id": "input-03/01",
+      "source": "input-03",
+      "evidence": {
+        "category": "certificate",
+        "subject_parameter": "ml-dsa-65",
+        "algorithm": "ml-dsa",
+        "signature_algorithm": "rsa",
+        "signature_hash": "sha256",
+        "not_after": "2030-06-01",
+        "key_bits": null
+      },
+      "checks": {
+        "subject key family": true,
+        "issuer signature family": true,
+        "end date": true,
+        "independent runtime or peer evidence": false
+      },
+      "observed": 3,
+      "possible": 4,
+      "findings": [
+        {
+          "code": "ALG-PQC-algorithm",
+          "basis": "confirmed-in-export",
+          "priority": "verify",
+          "explanation": "The subject public key names ML-DSA, a standardized signature family. An exported parameter label does not verify the implementation or peer support.",
+          "next_action": "Verify the exact profile, implementation and peer compatibility in an isolated lab.",
+          "complexity": "Interoperability test needed.",
+          "reference": "fips204"
+        },
+        {
+          "code": "ALG-CLASSICAL-signature_algorithm",
+          "basis": "inferred",
+          "priority": "plan",
+          "explanation": "The export identifies RSA for the issuer signature; the catalog flags this family for transition planning.",
+          "next_action": "Identify issuers, consumers, data lifetime and vendor migration support. Verify before changing anything.",
+          "complexity": "Potentially multi-party; actual effort unknown.",
+          "reference": "ir8547"
+        }
+      ]
+    },
+    {
+      "id": "input-04/01",
+      "source": "input-04",
+      "evidence": {
+        "category": "configuration",
+        "protocol": "TLS1.3",
+        "authentication": "mTLS",
+        "vendor": "OpenSSL"
+      },
+      "checks": {
+        "protocol": true,
+        "authentication": true,
+        "vendor": true,
+        "independent runtime or peer evidence": false
+      },
+      "observed": 3,
+      "possible": 4,
+      "findings": [
+        {
+          "code": "CFG-DECL",
+          "basis": "confirmed-in-export",
+          "priority": "investigate",
+          "explanation": "Configuration metadata describes intended settings, not a negotiated connection.",
+          "next_action": "Verify provider build, peer support, negotiated group and authentication separately using approved lab evidence.",
+          "complexity": "Requires a compatible peer or vendor evidence.",
+          "reference": "rfc10024"
+        }
+      ]
+    }
+  ],
+  "readiness": {
+    "evidence_checks_met": 12,
+    "evidence_checks_possible": 18,
+    "evidence_percent": 66,
+    "unmatched_inputs": 0,
+    "deployment_status": "not demonstrated",
+    "interpretation": "The score measures available evidence, not cryptographic strength, regulatory compliance or permission to migrate. No runtime, key material or peer was inspected."
+  },
+  "references": {
+    "fips204": "https://csrc.nist.gov/pubs/fips/204/final",
+    "ir8547": "https://csrc.nist.gov/pubs/ir/8547/final",
+    "rfc10024": "https://datatracker.ietf.org/doc/html/rfc10024"
+  }
+}
