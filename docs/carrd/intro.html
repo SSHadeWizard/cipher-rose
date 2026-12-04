@@ -1,0 +1,21 @@
+<h3 style="color:inherit;font-size:1.2em;line-height:1.25;margin:.4em 0">Find RSA and elliptic-curve crypto in your code before the post-quantum switch.</h3>
+<p>Cipher Rose is free, open-source software. Choose code and settings on your computer to see what they rely on. Your code stays on your computer. You can also review one public HTTPS page you have permission to check.</p>
+<p><strong>Why now?</strong> <a href="https://csrc.nist.gov/Projects/Post-Quantum-Cryptography">NIST has published post-quantum standards</a>, and <a href="https://www.anthropic.com/news/joint-statement-post-quantum-cryptography">technology companies have backed the transition</a>. <a href="https://www.cisa.gov/sites/default/files/2023-08/Quantum-Readiness%20-%20Migration%20to%20Post-Quantum%20Cryptography_508c.pdf">CISA’s migration guide (PDF)</a> recommends taking inventory so you know what needs attention first.</p>
+<details style="margin:.7em 0">
+  <summary style="cursor:pointer;font-weight:700">What it flags · see a sample report</summary>
+  <ul style="list-style:disc;padding-inline-start:1.4em;margin:.6em 0">
+    <li><strong>QUANTUM-VULNERABLE:</strong> RSA, ECDSA, ECDH, EdDSA (including Ed25519), X25519, classic Diffie–Hellman (DH), and DSA. Find out where you rely on these first.</li>
+    <li><strong>PQC:</strong> ML-KEM (FIPS 203) for establishing shared secrets; ML-DSA (FIPS 204) and SLH-DSA (FIPS 205) for digital signatures.</li>
+    <li><strong>HYBRID:</strong> a recognized combination like X25519MLKEM768, which pairs classical and post-quantum key exchange.</li>
+    <li><strong>SYMMETRIC/HASH:</strong> AES, SHA-2, and SHA-3 serve a different purpose. For AES-128, consider AES-256; this is a planning note.</li>
+    <li><strong>UNKNOWN:</strong> not enough evidence to name the algorithm. For instance, a package name alone doesn’t tell you which algorithm runs.</li>
+  </ul>
+  <figure style="margin:1em 0">
+    <picture>
+      <source media="(max-width: 540px)" srcset="https://raw.githubusercontent.com/SSHadeWizard/cipher-rose/main/docs/post-quantum-summary-mobile.png">
+      <img src="https://raw.githubusercontent.com/SSHadeWizard/cipher-rose/main/docs/post-quantum-summary.png" alt="Sample findings: 3 quantum-vulnerable, 3 PQC, 1 hybrid, 3 symmetric/hash and 2 unknown. The fictional legacy.certmeta.json file is first to review." style="display:block;width:100%;max-width:58rem;height:auto" loading="lazy" decoding="async">
+    </picture>
+    <figcaption>Sample only. Your report uses the inputs you select.</figcaption>
+  </figure>
+</details>
+<p>This inventory does not prove a deployment is post-quantum ready. An HTTPS handshake alone doesn’t show migration readiness.</p>
