@@ -4,6 +4,7 @@ import json
 import math
 import re
 from datetime import date
+from .pqc import normalize, normalize_group
 
 
 MAX_DOCUMENT_BYTES = 256 * 1024
@@ -109,7 +110,8 @@ _KEY_ALGS = {
     "rsa": "rsa", "rsaencryption": "rsa", "rsa-pss": "rsa", "rsassa-pss": "rsa",
     "ec": "ec", "id-ecpublickey": "ec",   # generic EC does not imply ECDSA
     "ecdsa": "ecdsa", "ecdh": "ecdh", "x25519": "x25519",
-    "ed25519": "ed25519", "ed448": "ed448", "dsa": "dsa",
+    "eddsa": "eddsa", "ed25519": "ed25519", "ed448": "ed448", "dsa": "dsa",
+    "dh": "dh", "dhkeyagreement": "dh", "x448": "x448",
     "ml-kem": "ml-kem", "ml-dsa": "ml-dsa", "slh-dsa": "slh-dsa",
 }
 for _param in ("512", "768", "1024"):
@@ -119,7 +121,7 @@ for _param in ("44", "65", "87"):
 for _hash in ("sha2", "shake"):
     for _param in ("128s", "128f", "192s", "192f", "256s", "256f"):
         _KEY_ALGS[f"slh-dsa-{_hash}-{_param}"] = "slh-dsa"
-_SIG_ALGS = {k: v for k, v in _KEY_ALGS.items() if v in {"rsa","ecdsa","ed25519","ed448","dsa","ml-dsa","slh-dsa"} and k != "rsaencryption"}
+_SIG_ALGS = {k: v for k, v in _KEY_ALGS.items() if v in {"rsa","ecdsa","eddsa","ed25519","ed448","dsa","ml-dsa","slh-dsa"} and k != "rsaencryption"}
 _HASHES = {}
 for _hash in ("md5", "sha1", "sha224", "sha256", "sha384", "sha512"):
     for _sig, _kind in ((_hash+"withrsaencryption", "rsa"), (_hash+"withrsa", "rsa"),
@@ -174,10 +176,44 @@ _VENDOR = {k.lower(): k for k in ("OpenSSL", "BoringSSL", "LibreSSL", "wolfSSL",
 
 
 def _configuration(d):
-    _typed(d, {"protocol", "authentication", "vendor"})
-    return [{"category": "configuration", "protocol": _PROTOCOL.get(_token(d, "protocol"), "unknown"),
+    _typed(d, {"protocol", "authentication", "vendor", "algorithms", "groups"})
+    record = {"category": "configuration", "protocol": _PROTOCOL.get(_token(d, "protocol"), "unknown"),
              "authentication": _AUTH.get(_token(d, "authentication"), "unknown"),
-             "vendor": _VENDOR.get(_token(d, "vendor"), "unknown")}]
+             "vendor": _VENDOR.get(_token(d, "vendor"), "unknown")}
+    for field, convert in (("algorithms", normalize), ("groups", normalize_group)):
+        if field in d:
+            values = d[field]
+            if isinstance(values, str) and field == "groups":
+                values = values.split(":")
+            if (not isinstance(values, list) or not 1 <= len(values) <= 32 or
+                    any(not isinstance(x, str) or not 0 < len(x.strip()) <= 128 for x in values)):
+                _invalid()
+            record[field] = sorted({convert(x.strip()) for x in values})
+    return [record]
+
+
+def _tls_config(data):
+    """A prepared OpenSSL Groups/Curves snippet, not a general config or include loader."""
+    if not isinstance(data, bytes) or not 0 < len(data) <= 32768:
+        _invalid()
+    try:
+        lines = data.decode("ascii").splitlines()
+    except UnicodeError:
+        _invalid()
+    if len(lines) > 256 or any(len(l) > 1024 for l in lines):
+        _invalid()
+    groups = []
+    for line in lines:
+        if "-----BEGIN" in line.upper():
+            _invalid()
+        line = line.partition("#")[0].strip()
+        if not line or re.fullmatch(r"\[\s*[a-zA-Z0-9_.-]{1,64}\s*\]", line):
+            continue
+        match = re.fullmatch(r"(?:Groups|Curves)\s*=\s*([A-Za-z0-9_-]+(?::[A-Za-z0-9_-]+)*)", line, re.I | re.ASCII)
+        if not match:
+            _invalid()  # Never interpret include, environment, file or shell directives.
+        groups.extend(match[1].split(":"))
+    return _configuration({"schema": 1, "groups": groups})
 
 
 def parse_document(kind: str, data: bytes) -> list[dict]:
@@ -187,6 +223,8 @@ def parse_document(kind: str, data: bytes) -> list[dict]:
     algorithms and version ranges are reported as unknown, never echoed. This
     does not extract secrets, verify certificates or establish runtime usage.
     """
+    if kind == "tls-config":
+        return _tls_config(data)
     if type(kind) is not str or kind not in ("manifest", "certificate", "configuration"):
         _invalid()
     return {"manifest": _manifest, "certificate": _certificate,

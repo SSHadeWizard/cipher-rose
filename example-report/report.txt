@@ -1,6 +1,13 @@
 PROJECT CIPHER ROSE | Max Marin Works R&D
 The cipher changes. The meaning remains.
-Evaluation: 2026-12-03    Catalog: 2026.12.03.1    Rules: inventory-triage/1
+Post-quantum summary
+QUANTUM-VULNERABLE: 3 | PQC: 3 | HYBRID: 1 | SYMMETRIC/HASH: 3 | UNKNOWN: 2
+Files to review for migration first (by number of quantum-vulnerable findings):
+  legacy.certmeta.json: 2
+  mixed.certmeta.json: 1
+Counts describe the selected evidence, not deployed systems. An HTTPS handshake alone does not show migration readiness.
+
+Evaluation: 2026-12-04    Catalog: 2026.12.04.1    Rules: inventory-triage/2
 Evidence checks: 12/18    Deployment readiness: not demonstrated
 The score measures available evidence, not cryptographic strength, regulatory compliance or permission to migrate. No runtime, key material or peer was inspected.
 Inputs with no recognized observations: 0 (not a clean bill of health).
@@ -13,42 +20,60 @@ input-04: configuration, 1 observation(s)
 input-01/01  LIBRARY
 library: @noble/post-quantum, version: unknown, scope: direct
 Missing: exact declared version, independent runtime or peer evidence
-  [investigate; confirmed-in-export; DEP-DECL] A manifest declares this package. Installation, enabled primitives and runtime use are unknown.
+  [investigate; confirmed-in-export; DEP-DECL · UNKNOWN] A manifest declares this package. Installation, enabled primitives and runtime use are unknown.
   Next: Ask the build owner for a sanitized resolved dependency and provider record.  Effort: Low for a declaration; migration effort unknown.
 
 input-01/02  LIBRARY
 library: node-forge, version: 1.3.1, scope: direct
 Missing: independent runtime or peer evidence
-  [investigate; confirmed-in-export; DEP-DECL] A manifest declares this package. Installation, enabled primitives and runtime use are unknown.
+  [investigate; confirmed-in-export; DEP-DECL · UNKNOWN] A manifest declares this package. Installation, enabled primitives and runtime use are unknown.
   Next: Ask the build owner for a sanitized resolved dependency and provider record.  Effort: Low for a declaration; migration effort unknown.
 
 input-02/01  CERTIFICATE
 algorithm: rsa, signature_algorithm: rsa, signature_hash: sha256, not_after: 2026-01-01, key_bits: 2048
 Missing: independent runtime or peer evidence
-  [plan; inferred; ALG-CLASSICAL-algorithm] The export identifies RSA for the subject public key; the catalog flags this family for transition planning.
+  [plan; inferred; ALG-CLASSICAL-algorithm · QUANTUM-VULNERABLE] The export identifies RSA for the subject public key; the catalog flags this family for transition planning.
   Next: Identify issuers, consumers, data lifetime and vendor migration support. Verify before changing anything.  Effort: Potentially multi-party; actual effort unknown.
   Source: https://csrc.nist.gov/pubs/ir/8547/final
-  [plan; inferred; ALG-CLASSICAL-signature_algorithm] The export identifies RSA for the issuer signature; the catalog flags this family for transition planning.
+  [plan; inferred; ALG-CLASSICAL-signature_algorithm · QUANTUM-VULNERABLE] The export identifies RSA for the issuer signature; the catalog flags this family for transition planning.
   Next: Identify issuers, consumers, data lifetime and vendor migration support. Verify before changing anything.  Effort: Potentially multi-party; actual effort unknown.
   Source: https://csrc.nist.gov/pubs/ir/8547/final
+  [verify; confirmed-in-export; CERT-SIGNATURE-HASH · SYMMETRIC/HASH] Issuer signature digest: SHA-256. This is declared evidence only.
+  Next: Inventory note only; a cipher or hash is not a replacement for a public-key algorithm.  Effort: Confirm context with the owner.
+  Source: https://csrc.nist.gov/pubs/fips/180-4/upd1/final
   [review first; confirmed-in-export; CERT-END] The supplied end date precedes the evaluation date; deployment and trust are not established.
   Next: Ask the certificate owner whether this is an active dependency before planning renewal.  Effort: Low to confirm status; renewal complexity unknown.
 
 input-03/01  CERTIFICATE
 subject_parameter: ml-dsa-65, algorithm: ml-dsa, signature_algorithm: rsa, signature_hash: sha256, not_after: 2030-06-01, key_bits: unknown
 Missing: independent runtime or peer evidence
-  [verify; confirmed-in-export; ALG-PQC-algorithm] The subject public key names ML-DSA, a standardized signature family. An exported parameter label does not verify the implementation or peer support.
+  [verify; confirmed-in-export; ALG-PQC-algorithm · PQC] The subject public key names ML-DSA, a standardized signature family. An exported parameter label does not verify the implementation or peer support.
   Next: Verify the exact profile, implementation and peer compatibility in an isolated lab.  Effort: Interoperability test needed.
   Source: https://csrc.nist.gov/pubs/fips/204/final
-  [plan; inferred; ALG-CLASSICAL-signature_algorithm] The export identifies RSA for the issuer signature; the catalog flags this family for transition planning.
+  [plan; inferred; ALG-CLASSICAL-signature_algorithm · QUANTUM-VULNERABLE] The export identifies RSA for the issuer signature; the catalog flags this family for transition planning.
   Next: Identify issuers, consumers, data lifetime and vendor migration support. Verify before changing anything.  Effort: Potentially multi-party; actual effort unknown.
   Source: https://csrc.nist.gov/pubs/ir/8547/final
+  [verify; confirmed-in-export; CERT-SIGNATURE-HASH · SYMMETRIC/HASH] Issuer signature digest: SHA-256. This is declared evidence only.
+  Next: Inventory note only; a cipher or hash is not a replacement for a public-key algorithm.  Effort: Confirm context with the owner.
+  Source: https://csrc.nist.gov/pubs/fips/180-4/upd1/final
 
 input-04/01  CONFIGURATION
-protocol: TLS1.3, authentication: mTLS, vendor: OpenSSL
+protocol: TLS1.3, authentication: mTLS, vendor: OpenSSL, algorithms: ['aes-128', 'ml-kem', 'slh-dsa'], groups: ['x25519mlkem768']
 Missing: independent runtime or peer evidence
   [investigate; confirmed-in-export; CFG-DECL] Configuration metadata describes intended settings, not a negotiated connection.
   Next: Verify provider build, peer support, negotiated group and authentication separately using approved lab evidence.  Effort: Requires a compatible peer or vendor evidence.
   Source: https://datatracker.ietf.org/doc/html/rfc10024
+  [verify; confirmed-in-export; CFG-GROUPS-x25519mlkem768 · HYBRID] Declared key-exchange group: X25519MLKEM768. This is declared evidence only.
+  Next: Check which peers actually negotiate this group; it says nothing about signatures.  Effort: Confirm context with the owner.
+  Source: https://datatracker.ietf.org/doc/html/rfc10024
+  [verify; confirmed-in-export; CFG-ALGORITHMS-aes-128 · SYMMETRIC/HASH] Declared algorithm: AES-128. This is declared evidence only.
+  Next: Inventory note only; a cipher or hash is not a replacement for a public-key algorithm. Consider AES-256 where appropriate. This is a planning note, not a broken-cipher or mandatory-migration finding.  Effort: Confirm context with the owner.
+  Source: https://csrc.nist.gov/pubs/fips/197/final
+  [verify; confirmed-in-export; CFG-ALGORITHMS-ml-kem · PQC] Declared algorithm: ML-KEM. This is declared evidence only.
+  Next: Verify the implementation, parameter set, and compatibility before relying on it.  Effort: Confirm context with the owner.
+  Source: https://csrc.nist.gov/pubs/fips/203/final
+  [verify; confirmed-in-export; CFG-ALGORITHMS-slh-dsa · PQC] Declared algorithm: SLH-DSA. This is declared evidence only.
+  Next: Verify the implementation, parameter set, and compatibility before relying on it.  Effort: Confirm context with the owner.
+  Source: https://csrc.nist.gov/pubs/fips/205/final
 
 No changes authorized or made to any examined system.

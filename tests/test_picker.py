@@ -12,7 +12,7 @@ from cipherrose import picker
 class EvaluationDay(date):
     @classmethod
     def today(cls):
-        return cls(2026,12,3)
+        return cls(2026,12,4)
 
 
 class PickerContracts(unittest.TestCase):
@@ -31,7 +31,7 @@ class PickerContracts(unittest.TestCase):
             argv, dest = picker.assessment_args([f], parent, token="a"*32)
             self.assertFalse(dest.exists())
             self.assertFalse(f.exists())
-            self.assertEqual(argv, ["assess","--out",str(dest),"--as-of","2026-12-03","--certificate",str(f)])
+            self.assertEqual(argv, ["assess","--out",str(dest),"--as-of","2026-12-04","--certificate",str(f)])
             self.assertEqual(dest.parent,parent)
             for paths in ([],[f,f],[f]*33):
                 with self.subTest(paths=len(paths)), self.assertRaises(ValueError):

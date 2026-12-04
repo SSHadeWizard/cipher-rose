@@ -20,7 +20,7 @@ from .reporting import outputs
 
 _FIELDS = {"manifest": ("version",), "certificate": ("algorithm", "signature_algorithm",
            "signature_hash", "subject_parameter", "issuer_parameter", "not_after", "key_bits"),
-           "configuration": ("protocol", "vendor", "authentication")}
+           "configuration": ("protocol", "vendor", "authentication", "groups", "algorithms")}
 _LIB = {f"{scope}:{pkg}" for scope in ("direct", "development", "optional") for pkg in _PACKAGES}
 _STATE = "cipher-rose.queue-state/1"
 _MARK = b"cipher-rose.queue/1\n"
